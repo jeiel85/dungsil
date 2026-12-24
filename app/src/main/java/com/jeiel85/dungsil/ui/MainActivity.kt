@@ -52,8 +52,9 @@ import kotlin.math.sin
 
 class MainActivity : ComponentActivity() {
     private lateinit var sound: Sound
-    /** Whether the game is out of sight: a flight waits while it is. */
-    private val away = mutableStateOf(false)
+    /** How many times the game has gone out of sight: a flight on its way waits from then on. A count and not a yes or no, because the screen may not be looked at again
+     *  until the game is back in sight, and would then see no change. */
+    private val pauses = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,12 +66,11 @@ class MainActivity : ComponentActivity() {
             var on by remember { mutableStateOf(sp.getBoolean("sound", true)) }
             sound.on = on
             MaterialTheme(darkColorScheme(primary = CREAM, onPrimary = Color(0xFF1B2A4E), surface = Color(0xFF16213F), onSurface = CREAM)) {
-                Sky(book, sound, on, away.value, setSound = { on = !on; sp.edit { putBoolean("sound", on) } }, save = { sp.edit { putString("book", it) } })
+                Sky(book, sound, on, pauses.intValue, setSound = { on = !on; sp.edit { putBoolean("sound", on) } }, save = { sp.edit { putString("book", it) } })
             }
         }
     }
-    override fun onPause() { away.value = true; super.onPause() }
-    override fun onResume() { super.onResume(); away.value = false }
+    override fun onPause() { pauses.intValue++; sound.flame(false); super.onPause() }  // the flame's sound goes on by itself, so it is put out here and not left to the next frame
     override fun onDestroy() { sound.release(); super.onDestroy() }
 }
 
@@ -82,7 +82,7 @@ private enum class Phase { READY, FLYING, WAITING, DONE }
  * `ahead` and `listed` are asked for by the previews only: a flight already flown some ticks by the course's own pilot, and the list of nights open.
  */
 @Composable
-internal fun Sky(book: Book, sound: Sounds, soundOn: Boolean, away: Boolean, setSound: () -> Unit, save: (String) -> Unit, ahead: Int = 0, listed: Boolean = false) {
+internal fun Sky(book: Book, sound: Sounds, soundOn: Boolean, pauses: Int, setSound: () -> Unit, save: (String) -> Unit, ahead: Int = 0, listed: Boolean = false) {
     val art = Art(ImageBitmap.imageResource(R.drawable.lantern), ImageBitmap.imageResource(R.drawable.moon), ImageBitmap.imageResource(R.drawable.star),
         listOf(ImageBitmap.imageResource(R.drawable.cloud_1), ImageBitmap.imageResource(R.drawable.cloud_2), ImageBitmap.imageResource(R.drawable.cloud_3)))
     // Which course, and which try at it: either changing begins a new flight.
@@ -125,7 +125,7 @@ internal fun Sky(book: Book, sound: Sounds, soundOn: Boolean, away: Boolean, set
             }
         }
         // Out of sight, a flight waits; so it does when the list of nights is opened or back is pressed.
-        LaunchedEffect(away, list) { if ((away || list) && phase == Phase.FLYING) { phase = Phase.WAITING; held[0] = false } }
+        LaunchedEffect(pauses, list) { if (phase == Phase.FLYING) { phase = Phase.WAITING; held[0] = false } }
         BackHandler(phase == Phase.FLYING) { phase = Phase.WAITING; held[0] = false }
 
         val look = LOOKS[course.season]
@@ -182,7 +182,7 @@ internal fun Sky(book: Book, sound: Sounds, soundOn: Boolean, away: Boolean, set
                     Modifier.padding(top = 2.dp, bottom = 14.dp), color = CREAM.copy(alpha = .75f), fontSize = 14.sp, lineHeight = 19.sp, textAlign = TextAlign.Center,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton({ attempt++ }, Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(25.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = CREAM)) { Text("다시", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                    OutlinedButton({ book.choose(number); save(book.log); attempt++ }, Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(25.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = CREAM)) { Text("다시", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                     Button({ book.choose(number + 1); save(book.log); number = book.next; attempt++ }, Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(25.dp), colors = ButtonDefaults.buttonColors(CREAM, Color(0xFF1B2A4E))) { Text("다음 밤", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                 }
             }

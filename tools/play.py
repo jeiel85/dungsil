@@ -105,10 +105,10 @@ check("누르고 있으면 올라가고, 떼면 내려가요" in words and "1번
 OF = s["of"]
 
 # A finger down starts the flight; back makes it wait without leaving the game; another finger takes it on.
-hold(1500); s = sky(); check(s and s["is"] == "", f"a finger down and the lantern is on its way: {s}"); shot("2-flying")
+hold(1500); check(lambda: (sky() or {"is": "?"})["is"] == "", "a finger down and the lantern is on its way"); shot("2-flying")
 sh("input keyevent 4"); check(lambda: (sky() or {}).get("is") == "멈춤" and "누르면 이어서 날아요" in said(), "back makes the flight wait, and the game stays")
 sh("input keyevent 3"); time.sleep(1.5); sh(f"am start -n {PKG}/com.jeiel85.dungsil.ui.MainActivity"); check(lambda: (sky() or {}).get("is") == "멈춤", "left and come back to, it still waits")
-hold(300); check(lambda: (sky() or {}).get("is") == "", "a finger takes it on")
+hold(300); check(lambda: (sky() or {"is": "?"})["is"] == "", "a finger takes it on")
 # Left alone it comes down on the hills and rides them to the end of the night.
 s = to_the_end(); check(s is not None, "the flight comes to its end by itself"); first = s["got"]; time.sleep(1); shot("3-done"); words = said()
 check(0 <= first <= OF and f"별 {first}/{OF}" in words and "다시" in words and "다음 밤" in words, f"the end tells the stars gathered and offers again and the next night: {first}")
@@ -116,6 +116,7 @@ check(lambda: book() == {"next": 2, "most": [first]}, f"and that is written down
 
 # Again: the same night from its beginning, the most so far told; flown with a finger going down and up, the better of the two flights is kept.
 tap(find("다시")); check(lambda: (lambda s: s and s["night"] == 1 and s["got"] == 0 and s["is"] == "누르면 떠올라요")(sky()), "again begins the same night anew")
+check(lambda: book()["next"] == 1, "and the night being flown again is the one written down as next")
 check(f"가장 많이 모은 별 {first}/{OF}" in said(), "and tells the most gathered so far")
 s = to_the_end(pattern=(450, .45)); check(s is not None, "flown with a finger going down and up, the flight comes to its end"); second = s["got"]; shot("4-done-again")
 check(lambda: book() == {"next": 2, "most": [max(first, second)]}, f"the better of the two flights is kept: {first}, {second}, {book()}")
@@ -139,7 +140,7 @@ def fits(what, width, height):
     xml = start("1;2;5"); s = sky(xml); x0, y0, x1, y1 = s["box"]
     check(x0 == 0 and x1 == width and y1 - y0 >= height * .8 and s["night"] == 2, f"{what}: the sky fills the window: {s['box']}")
     t = [box(w, xml) for w in ("소리 끄기", "밤 고르기", "누르고 있으면 올라가고, 떼면 내려가요")]; check(all(b and 0 <= b[0] and b[2] <= width and b[3] <= height for b in t), f"{what}: the tools and the words are on the screen: {t}")
-    hold(1200, ((x0 + x1) // 2, (y0 + y1) // 2)); check(lambda: (sky() or {}).get("is") == "", f"{what}: a finger starts the flight"); shot(f"size-{what}")
+    hold(1200, ((x0 + x1) // 2, (y0 + y1) // 2)); check(lambda: (sky() or {"is": "?"})["is"] == "", f"{what}: a finger starts the flight"); shot(f"size-{what}")
 for size in ("2400x1080", "1080x1300", "720x1600"):
     sh(f"wm size {size}"); time.sleep(3); fits(size, *map(int, size.split("x")))
 sh("wm size reset"); time.sleep(3)

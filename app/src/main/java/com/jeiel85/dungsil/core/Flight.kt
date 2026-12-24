@@ -103,12 +103,19 @@ class Flight(val course: Course) {
     /** Which stars have been gathered, by their place in the course's list. */
     val got = BooleanArray(course.stars.size)
     var gathered = 0; private set
-    /** How many stars in a row without missing one or touching anything, and the longest such run of the flight. */
+    /**
+     * How many stars in a row without missing one or touching anything, and the longest such run of the flight.
+     * In a row means by their order along the way: the run is the unbroken row of gathered stars that ends with the last one gathered,
+     * and it is nothing once a star after that one has been left behind.
+     */
     var run = 0; private set
     var best = 0; private set
     var bumps = 0; private set
     /** The first star the lantern has not yet passed. */
     private var ahead = 0
+    /** The last star gathered, by its place in the list, and the first star that can count towards the run (those before a bump do not). */
+    private var last = -1
+    private var from = 0
     /** Ticks since the last bump. */
     private var since = SKIP
     val done get() = x >= course.length
@@ -129,11 +136,16 @@ class Flight(val course: Course) {
         var k = ahead
         while (k < course.stars.size && course.stars[k].x <= x + REACH) {
             val s = course.stars[k]
-            if (!got[k] && (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y) <= REACH * REACH) { got[k] = true; gathered++; now++; run++; if (run > best) best = run }
+            if (!got[k] && (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y) <= REACH * REACH) { got[k] = true; gathered++; now++; if (k > last) last = k }
             k++
         }
-        while (ahead < course.stars.size && course.stars[ahead].x < x - REACH) { if (!got[ahead]) run = 0; ahead++ }
-        if (bumped) { bumps++; run = 0 }
+        while (ahead < course.stars.size && course.stars[ahead].x < x - REACH) ahead++
+        if (bumped) { bumps++; from = last + 1 }
+        // The run is counted anew from what has been gathered. A star is only known to be missed once it is behind, and by then the next one may already be in hand:
+        // counting as stars come would let a run go on over a gap, and then throw away the star after it.
+        var row = 0
+        if (ahead <= last + 1) { var j = last; while (j >= from && got[j]) { row++; j-- } }
+        run = row; if (run > best) best = run
         return Tick(now, bumped)
     }
 }
@@ -143,6 +155,8 @@ class Flight(val course: Course) {
  * Written as "1;next;best of course 1.best of course 2…".
  */
 class Book(saved: String = "") {
+    private companion object { /** No more nights than this are kept. */ const val NIGHTS = 9999 }
+
     var next = 1; private set
     private val most = ArrayList<Int>()
 
@@ -151,7 +165,7 @@ class Book(saved: String = "") {
         if (parts.size == 3 && parts[0] == "1") {
             val n = parts[1].toIntOrNull(); val list = if (parts[2].isEmpty()) emptyList() else parts[2].split(".").map { it.toIntOrNull() }
             // Every course before the next one has been flown, and none can hold more stars than it has.
-            if (n != null && null !in list && list.size <= 9999 && n in 1..list.size + 1 && list.indices.all { list[it]!! in 0..Course(it + 1).stars.size }) { next = n; most += list.filterNotNull() }
+            if (n != null && null !in list && list.size <= NIGHTS && n in 1..minOf(list.size + 1, NIGHTS) && list.indices.all { list[it]!! in 0..Course(it + 1).stars.size }) { next = n; most += list.filterNotNull() }
         }
     }
 
@@ -164,12 +178,12 @@ class Book(saved: String = "") {
     fun keep(flight: Flight) {
         check(flight.done)
         val n = flight.course.number
-        if (n > most.size + 1) return  // a course cannot be flown before the one before it
+        if (n > most.size + 1 || n > NIGHTS) return  // a course cannot be flown before the one before it
         if (n == most.size + 1) most += flight.gathered else if (flight.gathered > most[n - 1]) most[n - 1] = flight.gathered
-        if (n == next) next = n + 1
+        if (n == next && n < NIGHTS) next = n + 1
     }
     /** Chooses the course to fly next: any that has been flown, or the first that has not. */
-    fun choose(course: Int) { if (course in 1..most.size + 1) next = course }
+    fun choose(course: Int) { if (course in 1..minOf(most.size + 1, NIGHTS)) next = course }
 
     val log get() = "1;$next;${most.joinToString(".")}"
 }

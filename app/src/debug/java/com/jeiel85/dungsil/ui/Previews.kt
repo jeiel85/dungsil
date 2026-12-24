@@ -13,7 +13,7 @@ import com.jeiel85.dungsil.core.Book
 private fun Screen(book: String, ahead: Int = 0, listed: Boolean = false) {
     val sound = remember { object : Sounds { override fun flame(on: Boolean) {}; override fun star(run: Int) {}; override fun bump() {}; override fun landed() {} } }
     MaterialTheme(darkColorScheme(primary = CREAM, onPrimary = Color(0xFF1B2A4E), surface = Color(0xFF16213F), onSurface = CREAM)) {
-        Sky(remember { Book(book) }, sound, true, false, {}, {}, ahead, listed)
+        Sky(remember { Book(book) }, sound, true, 0, {}, {}, ahead, listed)
     }
 }
 

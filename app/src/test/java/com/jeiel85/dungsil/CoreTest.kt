@@ -56,7 +56,7 @@ class CoreTest {
     }
 
     @Test fun `every star of every course can be gathered in one flight, without touching anything`() {
-        for (n in 1..60) {
+        for (n in (1..80) + (81..2000 step 37) + listOf(9999)) {
             val c = Course(n); val f = fly(c) { t, _ -> c.pilot.getOrElse(t) { false } }
             assertEquals("course $n", c.stars.size, f.gathered); assertEquals("course $n", 0, f.bumps); assertEquals(c.stars.size, f.best); assertTrue(f.got.all { it })
         }
@@ -108,8 +108,33 @@ class CoreTest {
                 hold
             }
             sum += f.gathered; of += c.stars.size; assertTrue("course $n: ${f.gathered} of ${c.stars.size}", f.gathered >= c.stars.size / 3)
+            // The longest run is never longer than the longest unbroken row of gathered stars, and is that row when nothing was touched:
+            // a star missed breaks the run even though it is only known to be missed after the next one is in hand.
+            var row = 0; var longest = 0; for (g in f.got) { row = if (g) row + 1 else 0; longest = maxOf(longest, row) }
+            assertTrue("course $n: best ${f.best}, longest row $longest", f.best <= longest); if (f.bumps == 0) assertEquals("course $n", longest, f.best)
+            assertTrue(f.gathered < c.stars.size || f.best == c.stars.size)
         }
         assertTrue("$sum of $of", sum > of * .6)
+    }
+
+    @Test fun `the run is counted by the order of the stars, not by the moment each is known to be missed`() {
+        // Flown by the pilot, but with the flame held back for a while in the middle of a row, so that a star is missed and the ones after it are gathered again.
+        var seen = 0
+        for (n in 1..40) for (after in listOf(3, 7, 12)) for (gap in listOf(14, 20, 26, 32)) {
+            val c = Course(n); val f = Flight(c); var t = 0; var until = -1; var missed = false
+            while (!f.done) {
+                if (until < 0 && f.gathered == after) until = t + gap
+                val flame = if (t < until) false else c.pilot.getOrElse(t) { false }
+                f.step(flame); t++
+                // After every tick: the run is the unbroken row ending at the last star gathered, unless a later star is already behind or a hill was touched since.
+                val lastGot = f.got.lastIndexOf(true); var row = 0; var j = lastGot; while (j >= 0 && f.got[j]) { row++; j-- }
+                val behind = c.stars.indices.lastOrNull { c.stars[it].x < f.x - 7.5f } ?: -1
+                if (f.bumps == 0) assertEquals("course $n, after $after, gap $gap, tick $t", if (behind > lastGot) 0 else row, f.run) else assertTrue(f.run <= row)
+                if (f.got.indices.any { it < lastGot && !f.got[it] }) missed = true
+            }
+            if (missed && f.bumps == 0) seen++
+        }
+        assertTrue("flights with a star missed in the middle and no bump: $seen", seen >= 10)
     }
 
     @Test fun `what is kept between flights`() {
